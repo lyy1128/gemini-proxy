@@ -1,0 +1,39 @@
+{
+	admin off
+	auto_https off
+}
+
+:{$PORT:8080} {
+	@health path /
+	respond @health "ok" 200
+
+	@preflight method OPTIONS
+	handle @preflight {
+		header Access-Control-Allow-Origin "*"
+		header Access-Control-Allow-Headers "Authorization, Content-Type, x-api-key"
+		header Access-Control-Allow-Methods "GET, POST, OPTIONS"
+		respond 204
+	}
+
+	@auth {
+		path /v1/*
+		header Authorization "Bearer {$PROXY_TOKEN}"
+	}
+	handle @auth {
+		uri path_regexp ^/v1(.*)$ /v1beta/openai$1
+
+		header Access-Control-Allow-Origin "*"
+
+		reverse_proxy https://generativelanguage.googleapis.com {
+			header_up Host generativelanguage.googleapis.com
+			header_up Authorization "Bearer {$GEMINI_API_KEY}"
+			flush_interval -1
+			transport http {
+				dial_timeout 10s
+				read_timeout 300s
+			}
+		}
+	}
+
+	respond "Unauthorized" 401
+}
